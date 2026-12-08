@@ -13,7 +13,13 @@ En Unikey, cargar el repositorio:
 https://github.com/nextsigner/unikey-browser-inspector
 ```
 
-También se puede pasar una dirección al iniciar con el argumento `-url=https://...`.
+Para abrir directamente una página, pasar la dirección con `-url=`:
+
+```
+unikey -git=https://github.com/nextsigner/unikey-browser-inspector -url=https://example.com
+```
+
+(Requiere la versión de Unikey que reenvía a la app los argumentos que no son suyos.)
 
 ## Pestañas
 

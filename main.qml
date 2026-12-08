@@ -20,7 +20,7 @@ Window {
     color: 'black'
 
     // Tamaño de letra grande, ajustable con Ctrl+ y Ctrl-
-    property int fs: apps.fs > 0 ? apps.fs : Math.max(22, Math.round(Screen.height * 0.028))
+    property int fs: apps.fsMitad > 0 ? apps.fsMitad : Math.max(11, Math.round(Screen.height * 0.014))
 
     // Estado de la página cargada
     property string url: ''
@@ -49,7 +49,7 @@ Window {
     Settings {
         id: apps
         category: 'unikey-browser-inspector'
-        property int fs: 0
+        property int fsMitad: 0 // tamaño elegido con A-/A+ (0 = automático)
         property string lastUrl: 'https://example.com'
         property int lastTab: 0
         property string favoritos: ''
@@ -120,8 +120,8 @@ Window {
                 }
             }
             Item { width: app.fs; height: 1 }
-            Boton { text: 'A-'; Accessible.name: 'Achicar letra'; onClicked: app.setFs(app.fs - 2) }
-            Boton { text: 'A+'; Accessible.name: 'Agrandar letra'; onClicked: app.setFs(app.fs + 2) }
+            Boton { text: 'A-'; Accessible.name: 'Achicar letra'; onClicked: app.setFs(app.fs - 1) }
+            Boton { text: 'A+'; Accessible.name: 'Agrandar letra'; onClicked: app.setFs(app.fs + 1) }
             Boton {
                 text: 'Guardar HTML'
                 enabledBtn: app.html !== ''
@@ -193,9 +193,9 @@ Window {
     Shortcut { sequence: 'F5'; onActivated: app.reload() }
     Shortcut { sequence: 'Alt+Left'; onActivated: app.goBack() }
     Shortcut { sequence: 'Alt+Right'; onActivated: app.goForward() }
-    Shortcut { sequence: 'Ctrl++'; onActivated: app.setFs(app.fs + 2) }
-    Shortcut { sequence: 'Ctrl+='; onActivated: app.setFs(app.fs + 2) }
-    Shortcut { sequence: 'Ctrl+-'; onActivated: app.setFs(app.fs - 2) }
+    Shortcut { sequence: 'Ctrl++'; onActivated: app.setFs(app.fs + 1) }
+    Shortcut { sequence: 'Ctrl+='; onActivated: app.setFs(app.fs + 1) }
+    Shortcut { sequence: 'Ctrl+-'; onActivated: app.setFs(app.fs - 1) }
     Shortcut { sequence: 'Ctrl+1'; onActivated: app.setTab(0) }
     Shortcut { sequence: 'Ctrl+2'; onActivated: app.setTab(1) }
     Shortcut { sequence: 'Ctrl+3'; onActivated: app.setTab(2) }
@@ -252,8 +252,8 @@ Window {
     }
 
     function setFs(v) {
-        v = Math.max(12, Math.min(80, v))
-        apps.fs = v
+        v = Math.max(8, Math.min(80, v))
+        apps.fsMitad = v
     }
 
     function setTab(i) {
