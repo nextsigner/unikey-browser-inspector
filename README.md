@@ -59,6 +59,22 @@ del cartel tiene su botón **▶ mpv**. A mpv se le pasa la página como `--refe
 Requisito: tener mpv instalado (`sudo apt install mpv`). En Windows se usa
 `mpv/mpv.exe` junto a unikey o `mpv.exe` del PATH.
 
+## Descargas con yt-dlp
+
+Cada URL del cartel tiene **⬇ Descargar**: lanza yt-dlp con `UnikQProcess` y muestra el
+progreso en el panel **⬇ Descargas** (porcentaje, velocidad, ETA, cancelar, reproducir el
+archivo con mpv, copiar la ruta o el comando, reintentar).
+
+Comando por defecto en GNU/Linux (editable en el panel):
+
+```
+env LD_LIBRARY_PATH=/home/ns/python310/lib:/home/ns/openssl/lib /home/ns/python310/bin/python3 -m yt_dlp
+```
+
+Se le agrega `-f "bv*+ba/b" --merge-output-format mp4 --newline --no-playlist --user-agent … --referer <página> -o <carpeta>/%(title)s_%(epoch)s.%(ext)s <url>`.
+Se usa `env` porque `UnikQProcess` no permite pasar variables de entorno. En Windows el comando por defecto es `yt-dlp`.
+Los videos se guardan en `Documentos/unikey-browser-inspector/descargas`.
+
 ## Atajos
 
 | Tecla | Acción |
@@ -71,7 +87,7 @@ Requisito: tener mpv instalado (`sudo apt install mpv`). En Windows se usa
 | Ctrl+F | Buscar en la pestaña actual |
 | Ctrl+ / Ctrl- | Agrandar / achicar la letra (se guarda) |
 | Ctrl+S | Guardar el HTML en Documentos/unikey-browser-inspector |
-| Esc | Detener la carga, cerrar el cartel de videos o salir |
+| Esc | Detener la carga, cerrar el cartel de videos o el panel de descargas, o salir |
 
 En el árbol DOM: ↑ ↓ para moverse, → expandir, ← contraer o ir al padre, Enter para ver en el código.
 
@@ -88,6 +104,7 @@ Si se escribe algo sin punto o con espacios, se busca en DuckDuckGo.
 
 - `main.qml`: ventana, barra de dirección, descarga y estado.
 - `HtmlParser.js`: parser HTML tolerante a errores en JavaScript puro.
+- `DescargasPanel.qml`: panel de descargas con yt-dlp.
 - `Videos.js` y `CartelVideos.qml`: detección de URLs de video y el cartel con los botones para copiar.
 - `VistaPage.qml`, `CodigoPage.qml`, `DomPage.qml`, `ElementosPage.qml`, `InfoPage.qml`: pestañas.
 - `Boton.qml`, `Campo.qml`: controles de alto contraste (blanco sobre negro, en negrita).

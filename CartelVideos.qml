@@ -61,7 +61,7 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: '"▶ mpv" la reproduce con mpv (los .swf no, necesitan Flash). "Copiar" copia la URL tal cual. "Copiar con comillas" la pone entre comillas simples para pegarla en la terminal sin que los & o ? de la URL rompan el comando.'
+            text: '"▶ mpv" la reproduce con mpv y "⬇ Descargar" la baja con yt-dlp (los .swf no, necesitan Flash). "Copiar" copia la URL tal cual. "Copiar con comillas" la pone entre comillas simples para pegarla en la terminal sin que los & o ? de la URL rompan el comando.'
             font.pixelSize: app.fs * 0.8
             font.bold: true
             color: '#cccccc'
@@ -126,6 +126,12 @@ Rectangle {
                         visible: VD.reproducible(dV.v)
                         Accessible.name: 'Reproducir con mpv'
                         onClicked: app.reproducirMpv(dV.v)
+                    }
+                    Boton {
+                        text: '⬇ Descargar'
+                        visible: VD.reproducible(dV.v)
+                        Accessible.name: 'Descargar con yt-dlp'
+                        onClicked: app.descargar(dV.v)
                     }
                     Boton { text: 'Copiar'; onClicked: app.copy(dV.v.url) }
                     Boton { text: 'Copiar con comillas'; onClicked: app.copy("'" + dV.v.url.replace(/'/g, "'\\''") + "'") }

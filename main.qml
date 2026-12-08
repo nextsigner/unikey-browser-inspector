@@ -51,6 +51,12 @@ Window {
     property int mpvEstado: -1       // -1 sin probar, 0 no está instalado, 1 disponible
     property var mpvPendiente: null
     property var mpvLanzadas: ({})   // URLs ya lanzadas automáticamente en esta sesión
+    property int descSeq: 0
+    property var descProcs: ({})     // id de descarga -> UnikQProcess
+    property bool panelDescargas: false
+    property string uaNavegador: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
+
+    ListModel { id: descargas }
 
     Settings {
         id: apps
@@ -61,6 +67,7 @@ Window {
         property string favoritos: ''
         property bool autoMpv: true      // lanzar mpv solo al detectar un video
         property string mpvPath: ''      // vacío = 'mpv' (o mpv/mpv.exe junto a unikey en Windows)
+        property string ytdlpCmd: app.ytdlpCmdDefecto()  // programa + argumentos iniciales de yt-dlp
     }
 
     // ---------- Barra superior ----------
@@ -138,6 +145,12 @@ Window {
                 onClicked: app.cartelVideos = !app.cartelVideos
             }
             Boton {
+                text: '⬇ Descargas (' + descargas.count + ')'
+                visible: descargas.count > 0
+                selected: app.panelDescargas
+                onClicked: app.panelDescargas = !app.panelDescargas
+            }
+            Boton {
                 text: apps.autoMpv ? 'mpv auto: SÍ' : 'mpv auto: NO'
                 selected: apps.autoMpv
                 Accessible.name: 'Reproducir automáticamente con mpv los videos detectados'
@@ -168,6 +181,15 @@ Window {
         DomPage { id: domPage; anchors.fill: parent; visible: app.tab === 2 }
         ElementosPage { id: elementosPage; anchors.fill: parent; visible: app.tab === 3 }
         InfoPage { id: infoPage; anchors.fill: parent; visible: app.tab === 4 }
+
+        DescargasPanel {
+            id: panelDescargas
+            z: 101
+            width: parent.width
+            anchors.bottom: parent.bottom
+            visible: app.panelDescargas
+            onCerrar: app.panelDescargas = false
+        }
 
         CartelVideos {
             id: cartelVideos
@@ -246,6 +268,7 @@ Window {
             }
             if (app.loading) { app.stopLoading(); return }
             if (app.cartelVideos) { app.cartelVideos = false; return }
+            if (app.panelDescargas) { app.panelDescargas = false; return }
             app.salir()
         }
     }
@@ -662,7 +685,7 @@ Window {
     function lanzarMpv(v) {
         let args = ['--force-window=immediate',
                     '--title=Unikey · ' + v.tipo + ' · ' + v.url,
-                    '--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36']
+                    '--user-agent=' + app.uaNavegador]
         if (/^https?:/.test(app.finalUrl)) args.push('--referrer=' + app.finalUrl)
         args.push(v.url)
         let pr = crearProceso('')
@@ -671,6 +694,143 @@ Window {
         pr.destroy(2000)
         app.statusText = '▶ Reproduciendo con mpv: ' + v.url
         log('mpv ' + args.join(' '))
+    }
+
+    // ---------- Descargas con yt-dlp ----------
+    function ytdlpCmdDefecto() {
+        if (Qt.platform.os === 'windows') return 'yt-dlp'
+        // En Lubuntu 16.04: Python 3.10 y OpenSSL compilados en /home/ns.
+        // UnikQProcess no permite pasar variables de entorno, por eso se usa "env".
+        return 'env LD_LIBRARY_PATH=/home/ns/python310/lib:/home/ns/openssl/lib /home/ns/python310/bin/python3 -m yt_dlp'
+    }
+
+    function carpetaDescargas() {
+        try { return u.getPath(3) + '/unikey-browser-inspector/descargas' } catch (e) { return '.' }
+    }
+
+    function abrirCarpetaDescargas() {
+        let f = carpetaDescargas()
+        try { if (!u.folderExist(f)) u.mkdir(f) } catch (e) {}
+        Qt.openUrlExternally((Qt.platform.os === 'windows' ? 'file:///' : 'file://') + f)
+    }
+
+    function indiceDescarga(id) {
+        for (let i = 0; i < descargas.count; i++) if (descargas.get(i).did === id) return i
+        return -1
+    }
+
+    function descargar(v) {
+        if (!v || !v.url) return
+        let folder = carpetaDescargas()
+        try { if (!u.folderExist(folder)) u.mkdir(folder) } catch (e) {}
+        let partes = apps.ytdlpCmd.trim().split(/\s+/)
+        let cmd = partes[0]
+        let args = partes.slice(1)
+        args = args.concat(['-f', 'bv*+ba/b', '--merge-output-format', 'mp4', '--newline',
+                            '--no-playlist', '--user-agent', app.uaNavegador])
+        if (/^https?:/.test(app.finalUrl) && app.finalUrl !== v.url) args.push('--referer', app.finalUrl)
+        args.push('-o', folder + '/%(title).80s_%(epoch)s.%(ext)s', v.url)
+
+        app.descSeq++
+        let id = app.descSeq
+        let comando = cmd + ' ' + args.map(function (a) { return /[\s&?*()'"]/.test(a) ? "'" + a.replace(/'/g, "'\\''") + "'" : a }).join(' ')
+        descargas.insert(0, { did: id, url: v.url, tipo: v.tipo || 'Video', estado: 'Iniciando yt-dlp...',
+                             porc: 0.0, archivo: '', activo: true, ok: false, ultimo: '', comando: comando })
+        app.panelDescargas = true
+        let pr = crearProceso('onLogDataChanged: app.descLog(' + id + ', logData)\n' +
+                              'onFinished: app.descFin(' + id + ', exitCode)\n' +
+                              'onErrorOccurred: app.descError(' + id + ', error)')
+        if (!pr) {
+            descargas.setProperty(0, 'estado', '❌ UnikQProcess no está disponible.')
+            descargas.setProperty(0, 'activo', false)
+            return
+        }
+        app.descProcs[id] = pr
+        pr.run(cmd, args, false)
+        app.statusText = '⬇ Descargando con yt-dlp: ' + v.url
+        log('Descarga ' + id + ': ' + comando)
+    }
+
+    function descLog(id, data) {
+        let i = indiceDescarga(id)
+        if (i < 0) return
+        let lineas = ('' + data).split(/\r?\n|\r/)
+        for (let k = 0; k < lineas.length; k++) {
+            let l = lineas[k].trim()
+            if (l === '') continue
+            let m = /^\[download\]\s+([\d.]+)%/.exec(l)
+            if (m) {
+                descargas.setProperty(i, 'porc', parseFloat(m[1]))
+                descargas.setProperty(i, 'estado', l.replace('[download]', '').trim())
+                continue
+            }
+            m = /Destination:\s*(.+)$/.exec(l)
+            if (m) { descargas.setProperty(i, 'archivo', m[1].trim()); continue }
+            m = /\[Merger\] Merging formats into "(.+)"/.exec(l)
+            if (m) {
+                descargas.setProperty(i, 'archivo', m[1])
+                descargas.setProperty(i, 'estado', 'Uniendo video y audio...')
+                continue
+            }
+            m = /^\[download\]\s+(.+) has already been downloaded/.exec(l)
+            if (m) {
+                descargas.setProperty(i, 'archivo', m[1])
+                descargas.setProperty(i, 'porc', 100.0)
+                descargas.setProperty(i, 'estado', 'Ya estaba descargado.')
+                continue
+            }
+            descargas.setProperty(i, 'ultimo', l)
+            if (!/^\[download\]/.test(l)) descargas.setProperty(i, 'estado', l)
+        }
+    }
+
+    function descFin(id, exitCode) {
+        let i = indiceDescarga(id)
+        let pr = app.descProcs[id]
+        delete app.descProcs[id]
+        try { if (pr) pr.destroy(500) } catch (e) {}
+        if (i < 0) return
+        let d = descargas.get(i)
+        if (!d.activo) return
+        descargas.setProperty(i, 'activo', false)
+        if (exitCode === 0) {
+            descargas.setProperty(i, 'ok', true)
+            descargas.setProperty(i, 'porc', 100.0)
+            descargas.setProperty(i, 'estado', '✔ Descarga completa' + (d.archivo !== '' ? ': ' + d.archivo : ''))
+            app.statusText = '✔ Descarga completa: ' + (d.archivo !== '' ? d.archivo : d.url)
+        } else {
+            descargas.setProperty(i, 'estado', '❌ Error (código ' + exitCode + '): ' + d.ultimo)
+            app.statusText = '❌ Falló la descarga: ' + d.ultimo
+        }
+    }
+
+    function descError(id, error) {
+        if (error !== 0) return  // solo FailedToStart; el resto lo informa descFin
+        let i = indiceDescarga(id)
+        let pr = app.descProcs[id]
+        delete app.descProcs[id]
+        try { if (pr) pr.destroy(500) } catch (e) {}
+        if (i < 0) return
+        descargas.setProperty(i, 'activo', false)
+        descargas.setProperty(i, 'estado', '❌ No se pudo ejecutar: ' + apps.ytdlpCmd.split(/\s+/)[0] + '. Revisá el comando arriba.')
+    }
+
+    function cancelarDescarga(id) {
+        let i = indiceDescarga(id)
+        if (i >= 0) {
+            descargas.setProperty(i, 'activo', false)
+            descargas.setProperty(i, 'estado', 'Cancelada.')
+        }
+        let pr = app.descProcs[id]
+        delete app.descProcs[id]
+        try { if (pr) { pr.upkill(); pr.destroy(1000) } } catch (e) {}
+    }
+
+    function limpiarDescargas() {
+        for (let i = descargas.count - 1; i >= 0; i--) {
+            if (!descargas.get(i).activo) descargas.remove(i)
+        }
+        if (descargas.count === 0) app.panelDescargas = false
     }
 
     function copy(s) {
