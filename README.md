@@ -36,7 +36,10 @@ listas HLS (`.m3u8`), DASH (`.mpd`), archivos (`.mp4`, `.webm`, `.mov`, `.mkv`, 
 audio (`.mp3`, `.m4a`, `.ogg`, `.opus`…), etiquetas `<video>`/`<audio>`/`<source>`,
 metadatos `og:video`, reproductores en `<iframe>` y reproductores **Flash**
 (`.swf`, `flashvars` con `file=`/`streamer=`, streams `rtmp://`).
-También busca dentro de los scripts (URLs escapadas en JSON como `https:\/\/…`).
+También busca dentro de los scripts y del JSON guardado en atributos (`data-options="{&quot;…"`):
+decodifica `\/`, `\u0026`, `&quot;`, `&amp;`, etc. y corta la URL donde termina, así se copia limpia.
+Reconoce claves de reproductores como `hlsManifestUrl`, `dashManifestUrl`, `videoUrl` y listas de
+calidades `{"name":"hd","url":…}` (ok.ru, vk), ordenadas de mejor a peor.
 
 Cada URL tiene **Copiar** (tal cual) y **Copiar con comillas** (entre comillas simples,
 lista para pegar en la terminal sin que `&` o `?` rompan el comando). Si se inspecciona

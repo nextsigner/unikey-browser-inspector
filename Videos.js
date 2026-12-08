@@ -31,9 +31,23 @@ function reproducible(v) {
 }
 
 // Quita escapes típicos de JSON/JS para encontrar URLs dentro de scripts
+// y entidades HTML (JSON guardado en atributos como data-options="{&quot;url&quot;:...}")
 function limpiar(s) {
     return s.replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\u003[dD]/g, '=')
-            .replace(/\\\//g, '/').replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/')
+            .replace(/\\u0022/g, '"').replace(/\\u0027/g, "'")
+            .replace(/\\\//g, '/')
+            .replace(/&quot;|&#34;|&#x22;/gi, '"').replace(/&apos;|&#39;|&#x27;/gi, "'")
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+            .replace(/&#x2F;/gi, '/').replace(/&#47;/g, '/')
+            .replace(/&amp;/g, '&')
+}
+
+// Corta lo que quedó pegado a una URL (restos de JSON, comillas, entidades)
+function recortar(url) {
+    url = limpiar(url.trim())
+    var corte = url.search(/["'<>\s\\{}\[\]|^`]|&quot;/)
+    if (corte >= 0) url = url.substring(0, corte)
+    return url.replace(/[,;)\]}]+$/, '')
 }
 
 function detectar(html, nodes, baseUrl) {
@@ -42,7 +56,7 @@ function detectar(html, nodes, baseUrl) {
 
     function agregar(url, tipo, origen) {
         if (!url) return
-        url = url.trim().replace(/[\\,;)\]}]+$/, '')
+        url = recortar(url)
         if (url === '' || url.indexOf('javascript:') === 0 || url.indexOf('blob:') === 0) return
         if (url.indexOf('data:') === 0) return
         var abs = HP.resolveUrl(baseUrl, url)
@@ -148,6 +162,20 @@ function detectar(html, nodes, baseUrl) {
         agregar(m0[1], 'Flash (swf)', 'código')
     }
 
+    // JSON de reproductores: claves conocidas con la URL del manifiesto o del archivo
+    var reKey = /"(hlsManifestUrl|hlsMasterPlaylistUrl|hlsUrl|hls_url|hls|m3u8|m3u8Url|dashManifestUrl|dashUrl|dash_url|dash|manifestUrl|manifest_url|ondemandHls|ondemandDash|liveHls|liveDash|videoUrl|video_url|streamUrl|stream_url|contentUrl|playbackUrl|file|src|source|mp4|mp4Url)"\s*:\s*"((?:https?:)?\/\/[^"]+)"/g
+    while ((m0 = reKey.exec(txt)) !== null) {
+        var k = m0[1]
+        var tk = /hls|m3u8/i.test(k) ? 'M3U8 (HLS)' : (/dash|mpd/i.test(k) ? 'MPD (DASH)' : '')
+        if (!tk && /^(file|src|source)$/.test(k) && tipoDe(m0[2]) === '') continue
+        agregar(m0[2], tk, 'JSON "' + k + '"')
+    }
+    // Listas de calidades: {"name":"hd","url":"https://..."} (ok.ru, vk y similares)
+    var reCal = /"name"\s*:\s*"(mobile|lowest|low|sd|hd|full|quadhd|ultrahd|144p|240p|360p|480p|720p|1080p|1440p|2160p)"\s*,\s*"url"\s*:\s*"((?:https?:)?\/\/[^"]+)"/gi
+    while ((m0 = reCal.exec(txt)) !== null) {
+        agregar(m0[2], 'MP4 (calidad ' + m0[1] + ')', 'JSON lista de calidades')
+    }
+
     // 2) URLs absolutas con extensión de video en cualquier parte del código
     var reAbs = new RegExp('(?:https?:)?\\/\\/[^\\s"\'<>()\\\\]+?\\.(?:' + EXT + ')(?:\\?[^\\s"\'<>\\\\]*)?(?=["\'\\s<>\\\\)]|$)', 'gi')
     var m
@@ -168,6 +196,12 @@ function detectar(html, nodes, baseUrl) {
         if (/^M3U8/.test(x.tipo)) return 0
         if (/^MPD/.test(x.tipo)) return 1
         if (/^RTMP/.test(x.tipo)) return 2
+        var cq = /calidad (\w+)/.exec(x.tipo)
+        if (cq) {
+            var rk = ['ultrahd', '2160p', 'quadhd', '1440p', 'full', '1080p', 'hd', '720p', 'sd', '480p', 'low', '360p', 'mobile', '240p', 'lowest', '144p']
+            var ix = rk.indexOf(cq[1].toLowerCase())
+            return 3 + (ix < 0 ? 0.99 : ix / 100)
+        }
         if (/^Audio/.test(x.tipo)) return 4
         if (/iframe/.test(x.tipo)) return 5
         if (/^Flash/.test(x.tipo)) return 6
