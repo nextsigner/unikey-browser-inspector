@@ -31,9 +31,11 @@ unikey -git=https://github.com/nextsigner/unikey-browser-inspector -url=https://
 
 ## Detección de videos
 
-Cuando la página contiene URLs de video aparece un cartel con la lista:
-listas HLS (`.m3u8`), DASH (`.mpd`), archivos (`.mp4`, `.webm`, `.mov`, `.mkv`…),
-etiquetas `<video>`/`<source>`, metadatos `og:video` y reproductores en `<iframe>`.
+Cuando la página contiene URLs de video o audio aparece un cartel con la lista:
+listas HLS (`.m3u8`), DASH (`.mpd`), archivos (`.mp4`, `.webm`, `.mov`, `.mkv`, `.flv`…),
+audio (`.mp3`, `.m4a`, `.ogg`, `.opus`…), etiquetas `<video>`/`<audio>`/`<source>`,
+metadatos `og:video`, reproductores en `<iframe>` y reproductores **Flash**
+(`.swf`, `flashvars` con `file=`/`streamer=`, streams `rtmp://`).
 También busca dentro de los scripts (URLs escapadas en JSON como `https:\/\/…`).
 
 Cada URL tiene **Copiar** (tal cual) y **Copiar con comillas** (entre comillas simples,
@@ -42,6 +44,17 @@ una lista `.m3u8`, se listan sus calidades y pistas. El botón **🎬 Videos** v
 
 Nota: si la página arma la URL del video con JavaScript después de cargar, no aparece
 en el HTML y no se puede detectar sin ejecutar la página.
+
+## Reproducción con mpv
+
+Al detectar una fuente, el inspector la lanza con **mpv** usando `UnikQProcess.run()`
+(desacoplado, así mpv sigue aunque se cierre el inspector). Se lanza automáticamente
+la mejor fuente de cada página (primero m3u8, después mpd, rtmp, archivos y audio; los
+iframes y los .swf no). El botón **mpv auto: SÍ/NO** activa o desactiva esto, y cada URL
+del cartel tiene su botón **▶ mpv**. A mpv se le pasa la página como `--referrer`.
+
+Requisito: tener mpv instalado (`sudo apt install mpv`). En Windows se usa
+`mpv/mpv.exe` junto a unikey o `mpv.exe` del PATH.
 
 ## Atajos
 

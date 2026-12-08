@@ -48,6 +48,9 @@ Window {
     property string curlBuffer: ''
     property var videos: []          // URLs de video detectadas [{url, tipo, origen}]
     property bool cartelVideos: false
+    property int mpvEstado: -1       // -1 sin probar, 0 no está instalado, 1 disponible
+    property var mpvPendiente: null
+    property var mpvLanzadas: ({})   // URLs ya lanzadas automáticamente en esta sesión
 
     Settings {
         id: apps
@@ -56,6 +59,8 @@ Window {
         property string lastUrl: 'https://example.com'
         property int lastTab: 0
         property string favoritos: ''
+        property bool autoMpv: true      // lanzar mpv solo al detectar un video
+        property string mpvPath: ''      // vacío = 'mpv' (o mpv/mpv.exe junto a unikey en Windows)
     }
 
     // ---------- Barra superior ----------
@@ -131,6 +136,12 @@ Window {
                 selected: app.cartelVideos
                 Accessible.name: 'Mostrar URLs de video detectadas'
                 onClicked: app.cartelVideos = !app.cartelVideos
+            }
+            Boton {
+                text: apps.autoMpv ? 'mpv auto: SÍ' : 'mpv auto: NO'
+                selected: apps.autoMpv
+                Accessible.name: 'Reproducir automáticamente con mpv los videos detectados'
+                onClicked: apps.autoMpv = !apps.autoMpv
             }
             Boton {
                 text: 'Guardar HTML'
@@ -548,6 +559,7 @@ Window {
         app.videos = vids
         app.cartelVideos = vids.length > 0
         if (vids.length > 0) log(vids.length + ' URL(s) de video detectadas')
+        if (apps.autoMpv) autoReproducir(vids)
         app.loading = false
         let nEl = 0
         for (let i = 0; i < d.nodes.length; i++) if (d.nodes[i].type === 'element') nEl++
@@ -584,6 +596,81 @@ Window {
         if (n < 1024) return n + ' B'
         if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
         return (n / 1024 / 1024).toFixed(2) + ' MB'
+    }
+
+    // ---------- mpv ----------
+    function mpvCmd() {
+        if (apps.mpvPath !== '') return apps.mpvPath
+        if (Qt.platform.os === 'windows') {
+            try {
+                let p = u.getPath(1) + '/mpv/mpv.exe'
+                if (u.fileExist(p)) return p
+            } catch (e) {}
+            return 'mpv.exe'
+        }
+        return 'mpv'
+    }
+
+    function crearProceso(handlers) {
+        let code = 'import QtQuick 2.14\nimport unik.UnikQProcess 1.0\nUnikQProcess { id: p\n' + handlers + '\n}\n'
+        try {
+            return Qt.createQmlObject(code, app, 'mpv-proc')
+        } catch (e) {
+            log('No se pudo crear UnikQProcess: ' + e)
+            return null
+        }
+    }
+
+    // Reproduce automáticamente la mejor fuente detectada (una sola por página)
+    function autoReproducir(vids) {
+        for (let i = 0; i < vids.length; i++) {
+            let v = vids[i]
+            if (!VD.reproducible(v) || /iframe/.test(v.tipo)) continue
+            if (app.mpvLanzadas[v.url]) return
+            app.mpvLanzadas[v.url] = true
+            reproducirMpv(v)
+            return
+        }
+    }
+
+    function reproducirMpv(v) {
+        if (!v || !VD.reproducible(v)) return
+        if (app.mpvEstado === 0) {
+            app.statusText = '❌ No se encontró mpv (' + mpvCmd() + '). En GNU/Linux: sudo apt install mpv'
+            return
+        }
+        if (app.mpvEstado === -1) {
+            // Primero se comprueba que mpv exista (mpv --version)
+            app.mpvPendiente = v
+            let pr = crearProceso('onFinished: app.mpvProbado(p, exitCode === 0)\nonErrorOccurred: app.mpvProbado(p, false)')
+            if (!pr) { app.statusText = '❌ UnikQProcess no está disponible.'; return }
+            pr.run(mpvCmd(), ['--version'], false)
+            return
+        }
+        lanzarMpv(v)
+    }
+
+    function mpvProbado(pr, ok) {
+        if (app.mpvEstado !== -1) return
+        app.mpvEstado = ok ? 1 : 0
+        try { pr.destroy(500) } catch (e) {}
+        let v = app.mpvPendiente
+        app.mpvPendiente = null
+        if (v) reproducirMpv(v)
+    }
+
+    function lanzarMpv(v) {
+        let args = ['--force-window=immediate',
+                    '--title=Unikey · ' + v.tipo + ' · ' + v.url,
+                    '--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36']
+        if (/^https?:/.test(app.finalUrl)) args.push('--referrer=' + app.finalUrl)
+        args.push(v.url)
+        let pr = crearProceso('')
+        if (!pr) { app.statusText = '❌ UnikQProcess no está disponible.'; return }
+        pr.run(mpvCmd(), args, true)   // desacoplado: mpv sigue aunque se cierre el inspector
+        pr.destroy(2000)
+        app.statusText = '▶ Reproduciendo con mpv: ' + v.url
+        log('mpv ' + args.join(' '))
     }
 
     function copy(s) {

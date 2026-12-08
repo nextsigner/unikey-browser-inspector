@@ -1,4 +1,5 @@
 import QtQuick 2.14
+import "Videos.js" as VD
 
 // Cartel que aparece cuando se detectan URLs de video (m3u8, mpd, mp4, etc.).
 // Cada URL tiene botones para copiarla y pegarla en la terminal.
@@ -50,12 +51,17 @@ Rectangle {
                         app.copy(a.join('\n'))
                     }
                 }
+                Boton {
+                    text: apps.autoMpv ? 'mpv auto: SÍ' : 'mpv auto: NO'
+                    selected: apps.autoMpv
+                    onClicked: apps.autoMpv = !apps.autoMpv
+                }
                 Boton { text: 'Cerrar'; onClicked: r.cerrar() }
             }
         }
         Text {
             width: parent.width
-            text: '"Copiar" copia la URL tal cual. "Copiar con comillas" la pone entre comillas simples para pegarla en la terminal sin que los & o ? de la URL rompan el comando.'
+            text: '"▶ mpv" la reproduce con mpv (los .swf no, necesitan Flash). "Copiar" copia la URL tal cual. "Copiar con comillas" la pone entre comillas simples para pegarla en la terminal sin que los & o ? de la URL rompan el comando.'
             font.pixelSize: app.fs * 0.8
             font.bold: true
             color: '#cccccc'
@@ -115,6 +121,12 @@ Rectangle {
                 Flow {
                     width: parent.width
                     spacing: app.fs * 0.3
+                    Boton {
+                        text: '▶ mpv'
+                        visible: VD.reproducible(dV.v)
+                        Accessible.name: 'Reproducir con mpv'
+                        onClicked: app.reproducirMpv(dV.v)
+                    }
                     Boton { text: 'Copiar'; onClicked: app.copy(dV.v.url) }
                     Boton { text: 'Copiar con comillas'; onClicked: app.copy("'" + dV.v.url.replace(/'/g, "'\\''") + "'") }
                     Boton {
