@@ -29,6 +29,20 @@ unikey -git=https://github.com/nextsigner/unikey-browser-inspector -url=https://
 - **Elementos**: enlaces, imágenes (con miniatura), scripts, estilos, meta, títulos (h1–h6), formularios y medios. Cada elemento se puede inspeccionar, ver en el DOM o en el código.
 - **Info**: estado HTTP, encabezados, tipo de contenido, tiempos, metadatos y estadísticas de etiquetas.
 
+## Detección de videos
+
+Cuando la página contiene URLs de video aparece un cartel con la lista:
+listas HLS (`.m3u8`), DASH (`.mpd`), archivos (`.mp4`, `.webm`, `.mov`, `.mkv`…),
+etiquetas `<video>`/`<source>`, metadatos `og:video` y reproductores en `<iframe>`.
+También busca dentro de los scripts (URLs escapadas en JSON como `https:\/\/…`).
+
+Cada URL tiene **Copiar** (tal cual) y **Copiar con comillas** (entre comillas simples,
+lista para pegar en la terminal sin que `&` o `?` rompan el comando). Si se inspecciona
+una lista `.m3u8`, se listan sus calidades y pistas. El botón **🎬 Videos** vuelve a abrir el cartel.
+
+Nota: si la página arma la URL del video con JavaScript después de cargar, no aparece
+en el HTML y no se puede detectar sin ejecutar la página.
+
 ## Atajos
 
 | Tecla | Acción |
@@ -41,7 +55,7 @@ unikey -git=https://github.com/nextsigner/unikey-browser-inspector -url=https://
 | Ctrl+F | Buscar en la pestaña actual |
 | Ctrl+ / Ctrl- | Agrandar / achicar la letra (se guarda) |
 | Ctrl+S | Guardar el HTML en Documentos/unikey-browser-inspector |
-| Esc | Detener la carga o salir |
+| Esc | Detener la carga, cerrar el cartel de videos o salir |
 
 En el árbol DOM: ↑ ↓ para moverse, → expandir, ← contraer o ir al padre, Enter para ver en el código.
 
@@ -58,5 +72,6 @@ Si se escribe algo sin punto o con espacios, se busca en DuckDuckGo.
 
 - `main.qml`: ventana, barra de dirección, descarga y estado.
 - `HtmlParser.js`: parser HTML tolerante a errores en JavaScript puro.
+- `Videos.js` y `CartelVideos.qml`: detección de URLs de video y el cartel con los botones para copiar.
 - `VistaPage.qml`, `CodigoPage.qml`, `DomPage.qml`, `ElementosPage.qml`, `InfoPage.qml`: pestañas.
 - `Boton.qml`, `Campo.qml`: controles de alto contraste (blanco sobre negro, en negrita).

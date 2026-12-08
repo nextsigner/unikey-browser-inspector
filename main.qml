@@ -9,6 +9,7 @@ import QtQuick 2.14
 import QtQuick.Window 2.14
 import Qt.labs.settings 1.1
 import "HtmlParser.js" as HP
+import "Videos.js" as VD
 
 Window {
     id: app
@@ -45,6 +46,8 @@ Window {
     property double t0: 0
     property var curlProc: null
     property string curlBuffer: ''
+    property var videos: []          // URLs de video detectadas [{url, tipo, origen}]
+    property bool cartelVideos: false
 
     Settings {
         id: apps
@@ -123,6 +126,13 @@ Window {
             Boton { text: 'A-'; Accessible.name: 'Achicar letra'; onClicked: app.setFs(app.fs - 1) }
             Boton { text: 'A+'; Accessible.name: 'Agrandar letra'; onClicked: app.setFs(app.fs + 1) }
             Boton {
+                text: '🎬 Videos (' + app.videos.length + ')'
+                visible: app.videos.length > 0
+                selected: app.cartelVideos
+                Accessible.name: 'Mostrar URLs de video detectadas'
+                onClicked: app.cartelVideos = !app.cartelVideos
+            }
+            Boton {
                 text: 'Guardar HTML'
                 enabledBtn: app.html !== ''
                 onClicked: app.saveHtml()
@@ -147,6 +157,16 @@ Window {
         DomPage { id: domPage; anchors.fill: parent; visible: app.tab === 2 }
         ElementosPage { id: elementosPage; anchors.fill: parent; visible: app.tab === 3 }
         InfoPage { id: infoPage; anchors.fill: parent; visible: app.tab === 4 }
+
+        CartelVideos {
+            id: cartelVideos
+            z: 100
+            width: parent.width
+            anchors.top: parent.top
+            videos: app.videos
+            visible: app.cartelVideos && app.videos.length > 0
+            onCerrar: app.cartelVideos = false
+        }
     }
 
     // ---------- Barra de estado ----------
@@ -214,6 +234,7 @@ Window {
                 return
             }
             if (app.loading) { app.stopLoading(); return }
+            if (app.cartelVideos) { app.cartelVideos = false; return }
             app.salir()
         }
     }
@@ -335,6 +356,8 @@ Window {
     function fetch(nu) {
         stopLoading()
         app.url = nu
+        app.videos = []
+        app.cartelVideos = false
         app.loading = true
         app.t0 = Date.now()
         app.statusText = 'Cargando ' + nu + ' ...'
@@ -519,13 +542,19 @@ Window {
         app.selNode = null
         app.doc = d
         app.docVersion++
+        // Detección de URLs de video (m3u8, mpd, mp4...)
+        let vids = []
+        try { vids = VD.detectar(app.html, d.nodes, base) } catch (e) { log('Error detectando videos: ' + e) }
+        app.videos = vids
+        app.cartelVideos = vids.length > 0
+        if (vids.length > 0) log(vids.length + ' URL(s) de video detectadas')
         app.loading = false
         let nEl = 0
         for (let i = 0; i < d.nodes.length; i++) if (d.nodes[i].type === 'element') nEl++
         app.statusText = (app.httpStatus > 0 ? 'HTTP ' + app.httpStatus + ' · ' : '')
                 + formatBytes(app.html.length) + ' · ' + nEl + ' elementos · '
                 + app.loadMs + ' ms de carga + ' + (Date.now() - t) + ' ms de análisis · '
-                + app.loadMethod + (app.pageTitle !== '' ? ' · ' + app.pageTitle : '')
+                + app.loadMethod + (app.videos.length > 0 ? ' · 🎬 ' + app.videos.length + ' video(s)' : '') + (app.pageTitle !== '' ? ' · ' + app.pageTitle : '')
         log('Página cargada: ' + app.finalUrl + ' (' + nEl + ' elementos)')
     }
 
